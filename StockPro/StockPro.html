@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockPro v6.0 - Gráfico Corrigido</title>
+    <!-- Importação correta das bibliotecas -->
+    <script src="https://unpkg.com"></script>
+    <script src="https://cdn.jsdelivr.net"></script>
+    <link href="https://fonts.googleapis.com" rel="stylesheet">
+    <style>
+        :root {
+            --bg-body: #f4f7f6; --sidebar-bg: #1e293b; --card-bg: #ffffff;
+            --primary-color: #6366f1; --text-main: #334155; --text-muted: #64748b;
+            --border-color: #e2e8f0; --danger: #ef4444; --success: #10b981;
+            --border-radius: 12px; --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        body.dark-mode {
+            --bg-body: #0f172a; --sidebar-bg: #020617; --card-bg: #1e293b; 
+            --text-main: #f1f5f9; --text-muted: #94a3b8; --border-color: #334155;
+        }
+        body { font-family: 'Inter', sans-serif; background: var(--bg-body); margin: 0; color: var(--text-main); transition: 0.3s; }
+        #login-screen { position: fixed; inset: 0; background: #1e293b; display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .login-box { background: white; padding: 2rem; border-radius: var(--border-radius); width: 300px; text-align: center; color: #1e293b; }
+        #app { display: none; min-height: 100vh; grid-template-columns: 280px 1fr; }
+        sidebar { background: var(--sidebar-bg); color: white; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; border-right: 1px solid var(--border-color); }
+        main { padding: 2rem; max-width: 1200px; margin: 0 auto; width: 100%; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; margin-bottom: 2rem; }
+        .card { background: var(--card-bg); padding: 1.5rem; border-radius: var(--border-radius); border: 1px solid var(--border-color); box-shadow: var(--shadow); }
+        .card h3 { margin: 0; font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; }
+        .card b { font-size: 1.5rem; color: var(--primary-color); display: block; margin-top: 5px; }
+        .form-group { display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end; background: var(--card-bg); padding: 1.5rem; border-radius: var(--border-radius); margin-bottom: 1.5rem; border: 1px solid var(--border-color); }
+        .form-item { flex: 1; min-width: 120px; }
+        .form-item label { display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 5px; color: var(--text-muted); }
+        input, select { padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--card-bg); color: var(--text-main); width: 100%; outline: none; font-size: 0.85rem; box-sizing: border-box; }
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s; height: 40px; }
+        .btn-add { background: var(--primary-color); color: white; }
+        .table-container { background: var(--card-bg); border-radius: var(--border-radius); border: 1px solid var(--border-color); overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 600px; }
+        th { background: rgba(0,0,0,0.03); padding: 12px; text-align: left; font-size: 0.75rem; color: var(--text-muted); }
+        td { padding: 12px; border-bottom: 1px solid var(--border-color); font-size: 0.85rem; }
+        body.agente .admin-only { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div class="login-box">
+            <h2>StockPro v6.0</h2>
+            <input type="text" id="user-in" placeholder="Usuário (admin/agente)" style="margin-bottom:10px">
+            <input type="password" id="pass-in" placeholder="Senha (1234)" style="margin-bottom:10px">
+            <button class="btn btn-add" style="width:100%" onclick="Auth.login()">Entrar</button>
+            <p id="login-error" style="color:var(--danger); font-size:0.75rem; display:none; margin-top:10px">Acesso negado!</p>
+        </div>
+    </div>
+
+    <div id="app">
+        <sidebar>
+            <h2 style="display:flex; align-items:center; gap:10px"><i data-lucide="layers"></i> StockPro</h2>
+            <div id="user-tag" style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 8px; font-size: 0.8rem;"></div>
+            <button class="btn" style="background:#334155; color:white" onclick="UI.toggleTheme()"><i data-lucide="sun"></i> Tema</button>
+            <div style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+                <h4 style="font-size:0.7rem; text-transform:uppercase; color:#64748b; margin-top:20px">Auditoria</h4>
+                <div id="logs-container" style="font-size:0.7rem; color:#94a3b8; overflow-y:auto; flex: 1;"></div>
+            </div>
+            <button class="btn" style="background:transparent; color:#94a3b8; border:1px solid #334155" onclick="location.reload()"><i data-lucide="power"></i> Sair</button>
+        </sidebar>
+
+        <main>
+            <div class="stats">
+                <div class="card"><h3>Itens Totais</h3><b id="stat-qtd">0</b></div>
+                <div class="card"><h3>Patrimônio</h3><b id="stat-val">R$ 0,00</b></div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr; gap: 2rem; margin-bottom: 2rem;">
+                <!-- ÁREA DO GRÁFICO -->
+                <div class="card" style="height: 300px; position: relative;">
+                    <canvas id="stockChart"></canvas>
+                </div>
+                
+                <!-- FORMULÁRIO -->
+                <div class="form-group">
+                    <div class="form-item"><label>Produto</label><input type="text" id="p-nome"></div>
+                    <div class="form-item admin-only"><label>Categoria</label>
+                        <input list="lista-categorias" id="p-categoria" placeholder="Ex: Eletrônicos">
+                        <datalist id="lista-categorias"></datalist>
+                    </div>
+                    <div class="form-item"><label>Qtd</label><input type="number" id="p-qtd"></div>
+                    <div class="form-item admin-only"><label>Preço</label><input type="number" id="p-preco"></div>
+                    <div class="form-item">
+                        <label>Operação</label>
+                        <select id="p-tipo">
+                            <option value="Entrada">Entrada (+)</option>
+                            <option value="Saída">Saída (-)</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-add" onclick="Action.processar()"><i data-lucide="check"></i> OK</button>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>PRODUTO</th><th>CATEGORIA</th><th>QTD</th><th class="admin-only">PREÇO</th><th class="admin-only">TOTAL</th><th>AÇÕES</th></tr>
+                    </thead>
+                    <tbody id="tabela"></tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let estoque = JSON.parse(localStorage.getItem('stockpro_db')) || [];
+        let roleAtiva = "";
+        let myChart = null;
+
+        const Auth = {
+            login() {
+                const user = document.getElementById('user-in').value.toLowerCase();
+                const pass = document.getElementById('pass-in').value;
+                if ((user === 'admin' || user === 'agente') && pass === '1234') {
+                    roleAtiva = user;
+                    document.getElementById('login-screen').style.display = 'none';
+                    document.getElementById('app').style.display = 'grid';
+                    document.body.className = user;
+                    document.getElementById('user-tag').innerHTML = `Logado: <b>${user.toUpperCase()}</b>`;
+                    UI.init();
+                } else { document.getElementById('login-error').style.display = 'block'; }
+            }
+        };
+
+        const Action = {
+            processar() {
+                const nome = document.getElementById('p-nome').value.trim();
+                const qtd = parseInt(document.getElementById('p-qtd').value) || 0;
+                const preco = parseFloat(document.getElementById('p-preco').value) || 0;
+                const tipo = document.getElementById('p-tipo').value;
+                const cat = document.getElementById('p-categoria').value || "Geral";
+
+                if (!nome || qtd <= 0) return alert("Preencha Nome e Quantidade!");
+
+                const idx = estoque.findIndex(p => p.nome.toLowerCase() === nome.toLowerCase());
+
+                if (tipo === "Entrada") {
+                    if (idx !== -1) {
+                        estoque[idx].qtd += qtd;
+                        if(roleAtiva === 'admin' && preco > 0) estoque[idx].preco = preco;
+                    } else {
+                        estoque.push({ id: Date.now(), nome, categoria: cat, qtd, preco });
+                    }
+                } else {
+                    if (idx === -1 || estoque[idx].qtd < qtd) return alert("Saldo insuficiente!");
+                    estoque[idx].qtd -= qtd;
+                }
+
+                localStorage.setItem('stockpro_db', JSON.stringify(estoque));
+                this.limpar();
+                UI.render();
+                UI.log(`${tipo}: ${nome} (${qtd}un)`);
+            },
+            limpar() {
+                ['p-nome', 'p-qtd', 'p-preco', 'p-categoria'].forEach(id => document.getElementById(id).value = "");
+            },
+            excluir(id) { 
+                if(!confirm("Excluir este item?")) return;
+                estoque = estoque.filter(p => p.id !== id); 
+                localStorage.setItem('stockpro_db', JSON.stringify(estoque));
+                UI.render(); 
+            }
+        };
+
+        const UI = {
+            init() { 
+                lucide.createIcons(); 
+                this.render(); 
+            },
+            render() {
+                const tabela = document.getElementById('tabela');
+                let html = "", totalQtd = 0, totalVal = 0;
+
+                estoque.forEach(p => {
+                    const subtotal = p.qtd * p.preco;
+                    totalQtd += p.qtd; totalVal += subtotal;
+                    html += `<tr>
+                        <td>#${p.id.toString().slice(-4)}</td>
+                        <td><b>${p.nome}</b></td>
+                        <td>${p.categoria}</td>
+                        <td>${p.qtd}</td>
+                        <td class="admin-only">R$ ${p.preco.toFixed(2)}</td>
+                        <td class="admin-only">R$ ${subtotal.toFixed(2)}</td>
+                        <td><button class="btn" style="background:var(--danger); color:white; height:30px; padding:0 10px" onclick="Action.excluir(${p.id})">Remover</button></td>
+                    </tr>`;
+                });
+
+                tabela.innerHTML = html;
+                document.getElementById('stat-qtd').innerText = totalQtd;
+                document.getElementById('stat-val').innerText = roleAtiva === 'admin' ? `R$ ${totalVal.toFixed(2)}` : 'R$ ***';
+                
+                this.renderChart();
+                lucide.createIcons();
+            },
+            renderChart() {
+                const ctx = document.getElementById('stockChart');
+                if (!ctx) return;
+
+                if (myChart) myChart.destroy();
+
+                // Pega os 10 itens com mais estoque para o gráfico
+                const dadosGrafico = [...estoque].sort((a, b) => b.qtd - a.qtd).slice(0, 10);
+
+                myChart = new Chart(ctx.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: dadosGrafico.map(p => p.nome),
+                        datasets: [{
+                            label: 'Estoque Atual',
+                            data: dadosGrafico.map(p => p.qtd),
+                            backgroundColor: '#6366f1',
+                            borderRadius: 5
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            },
+            log(m) {
+                const logs = document.getElementById('logs-container');
+                logs.innerHTML = `<div>• ${m}</div>` + logs.innerHTML;
+            },
+            toggleTheme() { document.body.classList.toggle('dark-mode'); }
+        };
+    </script>
+</body>
+</html>
